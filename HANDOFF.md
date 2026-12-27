@@ -1,12 +1,13 @@
 # Handoff
-Last tool: Claude (scaffold)
+Last tool: Codex (Task 1)
 
 ## Done
-- LangGraph flow, rule-based placeholder extractor, in-memory schedule
+- LangGraph flow, Gemini structured-output extractor with safe rule fallback, in-memory schedule
 - Postgres schema, mock data, 8 test cases
+- Task 1: `app/extract.py` loads `GEMINI_API_KEY` from `.env`, uses a Pydantic schema
+  with Gemini when available, and keeps urgent/do-not-call checks deterministic
 
 ## Next (in order)
-- [ ] 1. Real LangChain structured-output extractor in app/extract.py (keep rules as offline fallback; safety and do-not-call rules always run)
 - [ ] 2. RAG over data/faq.md (replace keyword stub in app/faq.py)
 - [ ] 3. Postgres + MongoDB storage (docker compose), schedule SQL and Mongo human-case query
 - [ ] 4. LangSmith tracing: one success, one real failure
@@ -17,3 +18,5 @@ Last tool: Claude (scaffold)
 - Wrong key and no answer go straight to a human (no retry yet)
 - Hindi handling is only a few keywords
 - Waiting-list customers are booked without a confirmation call
+- Gemini extraction needs `make setup` after pulling to install `langchain-google-genai`
+  and `python-dotenv`; no API key is needed for tests
