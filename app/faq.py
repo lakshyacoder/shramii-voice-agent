@@ -1,7 +1,9 @@
-"""Offline TF-IDF RAG retriever over data/faq.md.
+"""LangChain RAG retriever over data/faq.md (offline TF-IDF).
 
-No API key or external vector DB required. Keeps the ``answer(question)``
-interface expected by ``app/graph.py``.
+Uses ``langchain_core`` ``Document`` and ``BaseRetriever`` so retrieval works
+through the standard LangChain ``.invoke(query)`` interface with zero API keys
+or external vector DB required. Keeps the ``answer(question)`` interface
+expected by ``app/graph.py``.
 """
 
 from __future__ import annotations
@@ -10,6 +12,11 @@ import math
 import re
 from collections import Counter
 from pathlib import Path
+from typing import Any
+
+from langchain_core.callbacks import CallbackManagerForRetrieverRun
+from langchain_core.documents import Document
+from langchain_core.retrievers import BaseRetriever
 
 FAQ_PATH = Path(__file__).resolve().parent.parent / "data" / "faq.md"
 
@@ -66,19 +73,30 @@ _ALIASES = {
 }
 
 
-def load_chunks(path: Path | str = FAQ_PATH) -> list[str]:
-    """Read FAQ markdown and return one clean string per bullet/fact line."""
-    text = Path(path).read_text(encoding="utf-8")
-    chunks: list[str] = []
-    for raw in text.splitlines():
+def load_documents(path: Path | str = FAQ_PATH) -> list[Document]:
+    """Read FAQ markdown and return one LangChain ``Document`` per fact line."""
+    p = Path(path)
+    text = p.read_text(encoding="utf-8")
+    docs: list[Document] = []
+    for line_no, raw in enumerate(text.splitlines(), start=1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
         if line.startswith("- "):
             line = line[2:].strip()
         if line:
-            chunks.append(line)
-    return chunks
+            docs.append(
+                Document(
+                    page_content=line,
+                    metadata={"source": str(p.name), "line": line_no},
+                )
+            )
+    return docs
+
+
+def load_chunks(path: Path | str = FAQ_PATH) -> list[str]:
+    """Read FAQ markdown and return one clean string per bullet/fact line."""
+    return [doc.page_content for doc in load_documents(path)]
 
 
 def tokenize(text: str) -> list[str]:
@@ -120,53 +138,90 @@ def _cosine(a: dict[str, float], b: dict[str, float]) -> float:
     return dot / (na * nb)
 
 
+class FaqRetriever(BaseRetriever):
+    """Offline LangChain ``BaseRetriever`` using TF-IDF cosine similarity."""
+
+    documents: list[Document]
+    k: int = 2
+    min_score: float = 0.0
+
+    def _get_relevant_documents(
+        self,
+        query: str,
+        *,
+        run_manager: CallbackManagerForRetrieverRun | None = None,
+        **kwargs: Any,
+    ) -> list[Document]:
+        if not self.documents or self.k <= 0:
+            return []
+        q_tokens = tokenize(query)
+        if not q_tokens:
+            return []
+
+        doc_tokens = [tokenize(doc.page_content) for doc in self.documents]
+        doc_vecs, idf = _tfidf_vectors(doc_tokens)
+        q_counts = Counter(q_tokens)
+        q_vec = {
+            term: (freq / len(q_tokens)) * idf.get(term, 0.0)
+            for term, freq in q_counts.items()
+            if term in idf
+        }
+        scored: list[tuple[Document, float]] = []
+        for doc, vec in zip(self.documents, doc_vecs):
+            score = _cosine(q_vec, vec)
+            if score > self.min_score:
+                scored.append((doc, score))
+        scored.sort(key=lambda item: item[1], reverse=True)
+        return [
+            Document(
+                page_content=doc.page_content,
+                metadata={**doc.metadata, "score": round(score, 4)},
+            )
+            for doc, score in scored[: self.k]
+        ]
+
+
+def get_retriever(k: int = 2, path: Path | str = FAQ_PATH) -> FaqRetriever:
+    """Build a LangChain ``FaqRetriever`` over ``data/faq.md``."""
+    return FaqRetriever(documents=load_documents(path), k=k)
+
+
 def retrieve(
     question: str,
     k: int = 2,
     chunks: list[str] | None = None,
 ) -> list[tuple[str, float]]:
-    """Return top-``k`` ``(chunk, score)`` pairs for ``question`` using TF-IDF cosine."""
-    faq_chunks = load_chunks() if chunks is None else list(chunks)
-    if not faq_chunks or k <= 0:
-        return []
-    q_tokens = tokenize(question)
-    if not q_tokens:
-        return []
-
-    doc_tokens = [tokenize(c) for c in faq_chunks]
-    doc_vecs, idf = _tfidf_vectors(doc_tokens)
-    q_counts = Counter(q_tokens)
-    q_vec = {
-        term: (freq / len(q_tokens)) * idf.get(term, 0.0)
-        for term, freq in q_counts.items()
-        if term in idf
-    }
-    scored = [(chunk, _cosine(q_vec, vec)) for chunk, vec in zip(faq_chunks, doc_vecs)]
-    scored = [(c, s) for c, s in scored if s > 0.0]
-    scored.sort(key=lambda item: item[1], reverse=True)
-    return scored[:k]
+    """Return top-``k`` ``(chunk, score)`` pairs via LangChain ``BaseRetriever``."""
+    docs = (
+        load_documents()
+        if chunks is None
+        else [Document(page_content=c, metadata={"source": "memory"}) for c in chunks]
+    )
+    retriever = FaqRetriever(documents=docs, k=k)
+    hits = retriever.invoke(question)
+    return [(doc.page_content, float(doc.metadata.get("score", 0.0))) for doc in hits]
 
 
 def answer(question: str) -> str:
-    """Answer a customer question strictly from ``data/faq.md`` chunks.
+    """Answer a customer question strictly from ``data/faq.md`` via LangChain.
 
     Always preserves the safety rule that the exact repair cost is only known
-    after inspection, and falls back to human follow-up when nothing matches.
+    after inspection, and hands off to a human when nothing in the FAQ matches.
     """
-    hits = retrieve(question, k=2)
+    hits = get_retriever(k=2).invoke(question)
     if not hits:
         return (
             "I don't have that exact detail in the FAQ; "
             "a team member will follow up."
         )
 
-    parts = [chunk for chunk, _ in hits]
+    parts = [doc.page_content for doc in hits]
     # Keep the cost rule explicit whenever the question asks about cost/charges.
     q_tokens = set(tokenize(question))
     if q_tokens & {"cost", "charge", "inspection"}:
-        for chunk in load_chunks():
-            if ("299" in chunk or "after inspection" in chunk.lower()) and chunk not in parts:
-                parts.append(chunk)
+        for doc in load_documents():
+            if ("299" in doc.page_content or "after inspection" in doc.page_content.lower()) and doc.page_content not in parts:
+                parts.append(doc.page_content)
         return " ".join(parts) + " A team member will follow up."
 
     return " ".join(parts)

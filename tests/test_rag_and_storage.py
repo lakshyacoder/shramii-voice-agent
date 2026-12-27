@@ -1,6 +1,9 @@
 import pytest
 
-from app.faq import answer, load_chunks, retrieve
+from langchain_core.documents import Document
+from langchain_core.retrievers import BaseRetriever
+
+from app.faq import answer, get_retriever, load_chunks, retrieve
 from app.storage import (
     MONGO_HUMAN_CASES_QUERY,
     SCHEDULE_SQL,
@@ -13,6 +16,16 @@ from app.storage import (
 
 
 # --- RAG / FAQ tests ---------------------------------------------------------
+
+def test_faq_uses_langchain_retriever():
+    retriever = get_retriever(k=2)
+    assert isinstance(retriever, BaseRetriever)
+    docs = retriever.invoke("What are your visit timings?")
+    assert docs
+    assert all(isinstance(d, Document) for d in docs)
+    assert docs[0].metadata["source"] == "faq.md"
+    assert docs[0].metadata["score"] > 0
+
 
 def test_faq_loads_chunks():
     chunks = load_chunks()
