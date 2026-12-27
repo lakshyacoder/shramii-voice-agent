@@ -8,6 +8,7 @@ Last tool: Codex (Task 1)
   with Gemini when available; rule or model flags can trigger urgent/do-not-call handling
 - Restricted extracted slots and language codes; refined Hindi urgency matching and added tests.
 - Added more Hindi urgency phrases, safe failure logging, configurable Gemini model, and offline test setup.
+- Confirm and reschedule requests with extraction confidence below 0.6 go to a human after flag checks; tests disable tracing.
 
 ## Next (in order)
 - [ ] 2. RAG over data/faq.md (replace keyword stub in app/faq.py)
@@ -19,6 +20,7 @@ Last tool: Codex (Task 1)
 ## Known gaps
 - Wrong key and no answer go straight to a human (no retry yet)
 - Hindi handling is only a few keywords
+- Offline extraction and model failures have zero confidence, so confirm/reschedule requests need human review.
 - Waiting-list customers are booked without a confirmation call
 - Gemini extraction needs `make setup` after pulling to install `langchain-google-genai`
   and `python-dotenv`; no API key is needed for tests

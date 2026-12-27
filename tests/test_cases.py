@@ -8,6 +8,7 @@ REASONS = ["Wrong key", "No answer", "contradicts", "unclear", "slot full", "Urg
 @pytest.mark.parametrize("case,reason", list(zip(CASES, REASONS)))
 def test_case(case, reason, monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr("app.graph.extract", lambda text: {**extract(text), "confidence": 0.9})
     r = run(*case[1:])
     assert r["action"] == "human"
     assert reason in r["reason"]
@@ -109,3 +110,42 @@ def test_model_configuration(monkeypatch, configured, expected):
         monkeypatch.setenv("GEMINI_MODEL", configured)
     _extract_with_gemini("hello", "test-key")
     assert captured["model"] == expected
+
+@pytest.mark.parametrize("key,slot,action", [("1", None, "confirmed"), ("3", "16-18", "rescheduled")])
+def test_confident_extraction_allows_visit(monkeypatch, key, slot, action):
+    details = {**extract(""), "slot": slot, "confidence": 0.6}
+    monkeypatch.setattr("app.graph.extract", lambda text: details)
+    result = run(True, key, "request")
+    assert result["action"] == action
+    if key == "3":
+        assert any(s == slot and customer == "C4" for (_, s), customer in result["bookings"].items())
+
+@pytest.mark.parametrize("key", ["1", "3"])
+def test_low_confidence_keeps_booking_for_human(monkeypatch, key):
+    details = {**extract(""), "slot": "16-18", "confidence": 0.59}
+    monkeypatch.setattr("app.graph.extract", lambda text: details)
+    result = run(True, key, "request")
+    assert result["action"] == "human"
+    assert "confidence" in result["reason"].lower()
+    assert result["bookings"] == mock_bookings()
+
+@pytest.mark.parametrize("key", ["1", "3"])
+def test_model_failure_routes_to_human(monkeypatch, key):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    def fail(*args):
+        raise RuntimeError("model unavailable")
+    monkeypatch.setattr("app.extract._extract_with_gemini", fail)
+    result = run(True, key, "16-18")
+    assert result["action"] == "human"
+    assert "confidence" in result["reason"].lower()
+    assert result["bookings"] == mock_bookings()
+
+@pytest.mark.parametrize("flag,reason", [("urgent", "Urgent"), ("do_not_call", "Do-not-call"),
+                                        ("not_home", "contradicts"), ("asks_cost", "cost"),
+                                        ("vague_time", "unclear")])
+def test_flags_take_priority_over_low_confidence(monkeypatch, flag, reason):
+    details = {**extract(""), flag: True, "confidence": 0.0}
+    monkeypatch.setattr("app.graph.extract", lambda text: details)
+    result = run(True, "1", "request")
+    assert result["action"] == "human"
+    assert reason in result["reason"]

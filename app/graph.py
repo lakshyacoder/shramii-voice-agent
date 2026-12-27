@@ -44,6 +44,8 @@ def decide(s):
         return human("Repair cost not in FAQ", answer(s["reply"]))
     if d["vague_time"]:
         return human("Preferred time unclear", "Please choose one of: " + ", ".join(open_slots(b)))
+    if d["confidence"] < 0.6:
+        return human("Extraction confidence below 0.6; manual review needed")
     if s["key"] == "3":
         want = d["slot"]
         if not want:
