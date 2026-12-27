@@ -15,20 +15,46 @@ class State(TypedDict, total=False):
     action: str   # confirmed | cancelled | rescheduled | human
     reason: str
     message: str
+    attempts: list[dict]
+    attempt_index: int
+    call_history: list[dict]
+    wrong_keys: int
+    no_answers: int
+    handoff_queue: list[dict]
 
 def human(reason, message="Our team will call you back."):
     return {"action": "human", "reason": reason, "message": message}
 
+def human_node(s):
+    entry = {"customer": s["customer"], "reason": s["reason"], "message": s.get("message", "")}
+    return {"handoff_queue": [*s.get("handoff_queue", []), entry]}
+
 def call(s):
-    if not s["answered"]:
-        return human("No answer; slot kept", "")
-    if s["key"] not in ("1", "2", "3"):
-        return human(f"Wrong key {s['key']}; slot kept")
-    if s["key"] == "2":
+    attempts = s.get("attempts", [{"answered": s["answered"], "key": s["key"], "reply": s.get("reply", "")}])
+    index = s.get("attempt_index", 0)
+    attempt = attempts[index]
+    answered, key = attempt["answered"], attempt.get("key", "")
+    update = {"answered": answered, "key": key, "reply": attempt.get("reply", s.get("reply", "")),
+              "attempt_index": index + 1, "call_history": [*s.get("call_history", []), attempt]}
+    if not answered:
+        count = s.get("no_answers", 0) + 1
+        update["no_answers"] = count
+        update.update({"action": "retry"} if count < 2 and index + 1 < len(attempts)
+                      else human("No answer; slot kept", ""))
+        return update
+    if key not in ("1", "2", "3"):
+        count = s.get("wrong_keys", 0) + 1
+        update["wrong_keys"] = count
+        update.update({"action": "retry"} if count < 3 and index + 1 < len(attempts)
+                      else human(f"Wrong key {key}; slot kept"))
+        return update
+    if key == "2":
         release(s["bookings"], s["customer"])
-        return {"action": "cancelled", "reason": "Customer pressed 2",
-                "message": "Your visit is cancelled.", "bookings": s["bookings"]}
-    return {}
+        update.update(action="cancelled", reason="Customer pressed 2",
+                      message="Your visit is cancelled.", bookings=s["bookings"])
+        return update
+    update["action"] = ""
+    return update
 
 def detail(s):
     return {"details": extract(s.get("reply", ""))}
@@ -67,8 +93,10 @@ g = StateGraph(State)
 g.add_node("call", call)
 g.add_node("detail", detail)
 g.add_node("decide", decide)
+g.add_node("human", human_node)
 g.add_edge(START, "call")
-g.add_conditional_edges("call", lambda s: END if s.get("action") else "detail")
+g.add_conditional_edges("call", lambda s: {"retry": "call", "human": "human", "cancelled": END}.get(s.get("action"), "detail"))
 g.add_edge("detail", "decide")
-g.add_edge("decide", END)
+g.add_conditional_edges("decide", lambda s: "human" if s.get("action") == "human" else END)
+g.add_edge("human", END)
 agent = g.compile()

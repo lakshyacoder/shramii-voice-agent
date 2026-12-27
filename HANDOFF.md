@@ -11,16 +11,17 @@ Last tool: Codex (Task 1)
 - Confirm and reschedule requests with extraction confidence below 0.6 go to a human after flag checks; tests disable tracing.
 - Real run saves call responses and schedule in PostgreSQL and call documents in MongoDB; reschedules and waiting-list fills use the unique booking index.
 - FAQ covers mock prices and common questions; `make db`, `make demo` and `make show` use separate local ports 55432 and 57017.
+- Graph retries simulated attempts (two wrong-key re-prompts, one no-answer retry) and routes escalations through a human node with a saved handoff queue.
 
 ## Next (in order)
 - [x] 2. RAG over data/faq.md
 - [x] 3. Postgres + MongoDB storage (docker compose), schedule SQL and Mongo human-case query
 - [ ] 4. LangSmith tracing: one success, one real failure
-- [ ] 5. Re-prompt / retry loops and LangGraph interrupt for human handoff
+- [ ] 5. Add LangGraph interrupt to resume a human handoff (retry loops and human node are done)
 - [ ] 6. README, diagrams, integration page, 10 JSONL samples, video
 
 ## Known gaps
-- Wrong key and no answer go straight to a human (no retry yet)
+- Simulations require an explicit list of attempts; if it runs out, the graph hands off rather than inventing replies.
 - Hindi handling is only a few keywords
 - Offline extraction and model failures have zero confidence, so confirm/reschedule requests need human review.
 - Waiting-list customers are booked without a confirmation call

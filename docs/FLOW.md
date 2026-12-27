@@ -1,10 +1,14 @@
 # Call flow
-Dashed lines are planned, not built yet.
+Attempts are supplied as a list of `{answered, key, reply}` objects. A wrong key
+allows two more inputs; no answer allows one more call. If the list runs out,
+the simulation hands off instead of inventing a response. The human node puts
+the customer and reason in the handoff queue; persisted runs save it in MongoDB.
 
 ```mermaid
 flowchart TD
-  A[Call customer] -->|no answer| H[Human queue]
-  A -->|wrong key| H
+  A[Call customer] -->|no answer, retry available| A
+  A -->|wrong key, retry available| A
+  A -->|retry limit or no more attempts| H[Human node: add reason to queue]
   A -->|2| C[Cancel, free slot]
   A -->|1 or 3| D[Detail agent: reply to JSON]
   D --> E{Decision agent: rules}
@@ -15,5 +19,6 @@ flowchart TD
   R --> W
   K --> S[Final schedule]
   W --> S
-  A -.retry once.-> A
 ```
+
+The human node records a handoff; a resumable LangGraph interrupt is still planned.

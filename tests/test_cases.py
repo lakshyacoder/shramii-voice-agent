@@ -13,6 +13,7 @@ def test_case(case, reason, monkeypatch):
     assert r["action"] == "human"
     assert reason in r["reason"]
     assert r["bookings"] == mock_bookings()
+    assert r["handoff_queue"][0]["reason"] == r["reason"]
 
 def test_cancel_frees_and_waitlist_fills():
     b = mock_bookings()
@@ -149,3 +150,47 @@ def test_flags_take_priority_over_low_confidence(monkeypatch, flag, reason):
     result = run(True, "1", "request")
     assert result["action"] == "human"
     assert reason in result["reason"]
+    assert result["handoff_queue"][0]["reason"] == result["reason"]
+
+def test_wrong_key_reprompt_then_valid_response(monkeypatch):
+    monkeypatch.setattr("app.graph.extract", lambda text: {**extract(text), "confidence": 0.9})
+    attempts = [{"answered": True, "key": "7"}, {"answered": True, "key": "8"},
+                {"answered": True, "key": "1", "reply": "yes"}]
+    result = run(True, "7", "", attempts=attempts)
+    assert result["action"] == "confirmed"
+    assert result["call_history"] == attempts
+    assert not result.get("handoff_queue")
+
+def test_wrong_key_limit_routes_through_human_node():
+    attempts = [{"answered": True, "key": "7"}] * 4
+    result = run(True, "7", "", attempts=attempts)
+    assert len(result["call_history"]) == 3
+    assert result["action"] == "human"
+    assert result["handoff_queue"][0]["reason"] == result["reason"]
+    assert result["bookings"] == mock_bookings()
+
+def test_no_answer_retry_then_answer(monkeypatch):
+    monkeypatch.setattr("app.graph.extract", lambda text: {**extract(text), "confidence": 0.9})
+    attempts = [{"answered": False, "key": ""}, {"answered": True, "key": "1"}]
+    result = run(False, "", "", attempts=attempts)
+    assert result["action"] == "confirmed"
+    assert result["call_history"] == attempts
+
+def test_no_answer_retry_limit_preserves_slot():
+    attempts = [{"answered": False, "key": ""}] * 3
+    result = run(False, "", "", attempts=attempts)
+    assert len(result["call_history"]) == 2
+    assert result["action"] == "human"
+    assert result["handoff_queue"][0]["reason"] == "No answer; slot kept"
+    assert result["bookings"] == mock_bookings()
+
+def test_persisted_attempts_and_handoff_queue():
+    from app.main import run_persisted
+    from app.storage import InMemoryStore
+    store = InMemoryStore()
+    attempts = [{"answered": True, "key": "7"}, {"answered": True, "key": "8"},
+                {"answered": True, "key": "9"}]
+    result = run_persisted(True, "7", "", store, store, attempts=attempts)
+    assert [row["key_pressed"] for row in store.call_responses] == ["7", "8", "9"]
+    assert store.call_logs[-1]["handoff_queue"] == result["handoff_queue"]
+    assert store.get_human_cases()[0]["reason"] == result["reason"]
