@@ -78,3 +78,7 @@ confirm or reschedule requests go to a human. The failed LangSmith trace was for
 - Rule-based safety matching covers limited phrases and can miss some or over-match.
 - TF-IDF matches words, not meaning, and works poorly for Devanagari questions.
 - PostgreSQL and MongoDB writes are not atomic with each other.
+
+## LangSmith traces
+- Success (Hinglish reschedule): https://aws.smith.langchain.com/o/05ca9038-91ca-4020-b1cf-c6307d04abb8/a/shramii-voice-agent/projects/p/671f6249-48f7-4772-b901-d20f8be59896?runview=traces&peek=01a2b71b-1f2a-7765-a630-16f5c742fa37&peeked_trace=01a2b71b-1f1b-75a8-8af0-215cdc0fd7a1&start_time=2026-12-27T10%3A45%3A37.706176Z&peek_project=671f6249-48f7-4772-b901-d20f8be59896
+- Forced failure (invalid model, safe handoff): https://aws.smith.langchain.com/public/e9aa8e63-830c-468b-8aee-2030c9919c85/r/01a2b71e-69fb-7540-b9e7-66746d4169a6?start_time=2026-12-27T10%3A49%3A13.467382Z
