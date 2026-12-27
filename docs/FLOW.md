@@ -30,3 +30,8 @@ including Hindi appliance details; it does not claim a live Gemini result. Calls
 and handoffs are saved to MongoDB and call responses to PostgreSQL. `make show`
 displays the latest completed day's schedule and a document with a transcript and
 extracted JSON. Each day schema persists for inspection.
+
+`make day-live` uses the same simulated customers with Gemini extraction and
+the `.env` tracing settings. Confirm and reschedule calls print and save the
+appliance problem, landmark and preferred-slot question with the customer reply.
+Two of the replies contain Hindi or Hinglish appliance and landmark details.

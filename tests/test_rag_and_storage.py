@@ -192,7 +192,8 @@ def test_persisted_call_and_waitlist(monkeypatch):
     assert result["action"] == "rescheduled"
     assert any(row["customer"] == "C4" and row["slot"] == "16-18" for row in store.get_schedule())
     assert len(store.call_responses) == 1
-    assert store.call_logs[0]["transcript"] == "16-18"
+    from app.graph import FOLLOW_UP
+    assert store.call_logs[0]["transcript"] == f"Agent: {FOLLOW_UP}\nCustomer: 16-18"
     assert store.call_logs[0]["extracted"]["slot"] == "16-18"
     assert store.call_logs[0]["action"] == "rescheduled"
     run_persisted(True, "2", "", store, store)

@@ -1,4 +1,5 @@
-from app.day import CASES, HINDI, run_day
+from app.day import CASES, HINDI, HINGLISH, run_day
+from app.graph import FOLLOW_UP
 from app.storage import InMemoryStore
 
 
@@ -18,10 +19,25 @@ def test_day_calls_all_customers_and_prints_reasons(capsys):
     for row in store.get_schedule():
         assert f"{row['technician']} {row['slot']} {row['customer']}: {reasons[row['customer']]}" in output
     hindi = next(doc for doc in store.call_logs if doc.get("customer") == "C1")
-    assert hindi["transcript"] == HINDI
+    assert hindi["transcript"] == f"Agent: {FOLLOW_UP}\nCustomer: {HINDI}"
     assert hindi["extracted"]["language"] == "hi"
     assert hindi["extracted"]["problem"] and hindi["extracted"]["landmark"]
+    hinglish = next(doc for doc in store.call_logs if doc.get("customer") == "C2")
+    assert hinglish["transcript"] == f"Agent: {FOLLOW_UP}\nCustomer: {HINGLISH}"
+    assert hinglish["extracted"]["problem"] and hinglish["extracted"]["landmark"]
     assert len(store.call_responses) == 13
+
+def test_live_day_uses_graph_extractor(monkeypatch, capsys):
+    from app.day import scripted_extract
+    calls = []
+    def fake_extract(text):
+        calls.append(text)
+        return scripted_extract(text)
+    monkeypatch.setattr("app.graph.extract", fake_extract)
+    store = InMemoryStore()
+    run_day(store, store, live=True)
+    assert HINDI in calls and HINGLISH in calls
+    assert f"Agent: {FOLLOW_UP}" in capsys.readouterr().out
 
 
 def test_storage_conflict_uses_handoff_graph(monkeypatch):

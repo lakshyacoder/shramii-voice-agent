@@ -14,6 +14,8 @@ Last tool: Codex (Task 1)
 - Graph retries simulated attempts (two wrong-key re-prompts, one no-answer retry) and routes escalations through a human node with a saved handoff queue.
 - `make demo` keeps its eight cases isolated; `make day` uses a fresh database schema and scripted mock extraction for C1–C10, and `make show` selects a document containing extracted details.
 - Verified `make day` against local PostgreSQL and MongoDB: Hindi confirmation, reschedule, cancellation, all three human cases, 12 final visits and W4 still waiting; `make show` displayed a saved extracted document.
+- Added `make day-live`, using Gemini and `.env` tracing settings with the same mock customers; follow-up questions and replies are printed and saved in transcripts.
+- Verified live Gemini day and `make show`: the Hindi visit confirmed, the Hinglish visit rescheduled, and the saved document includes its extracted problem, landmark, language and slot.
 
 ## Next (in order)
 - [x] 2. RAG over data/faq.md

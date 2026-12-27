@@ -1,5 +1,8 @@
 """Run a repeatable, explicitly scripted day against the configured stores."""
 from pathlib import Path
+from contextlib import nullcontext
+import os
+import sys
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -7,10 +10,11 @@ from .extract import Extraction, _rule_flags
 from .main import run_persisted
 from .storage import PostgresStore, build_storage
 
-HINDI = "हाँ, वॉशिंग मशीन पानी नहीं निकाल रही है, मंदिर के पास घर है।"
+HINDI = "हाँ, वॉशिंग मशीन पानी नहीं निकाल रही है, मंदिर के पास घर है, 09-11 ठीक है।"
+HINGLISH = "Haan, mera fridge thanda nahi kar raha, ghar school ke paas hai, 16-18 please."
 CASES = [
     ("C1", [{"answered": True, "key": "1", "reply": HINDI}]),
-    ("C2", [{"answered": True, "key": "3", "reply": "16-18 please"}]),
+    ("C2", [{"answered": True, "key": "3", "reply": HINGLISH}]),
     ("C3", [{"answered": True, "key": "2"}]),
     ("C4", [{"answered": False, "key": ""}] * 2),
     ("C5", [{"answered": True, "key": "7"}] * 3),
@@ -25,12 +29,14 @@ def scripted_extract(text):
     details.update(confidence=1.0, language="en")
     if text == HINDI:
         details.update(problem="Washing machine does not drain", landmark="Near the temple", language="hi")
+    elif text == HINGLISH:
+        details.update(problem="Fridge is not cooling", landmark="Near the school", language="mixed")
     return Extraction(**details).model_dump()
 
 
-def run_day(schedule, logs):
+def run_day(schedule, logs, live=False):
     reasons = {}
-    with patch("app.graph.extract", scripted_extract):
+    with (nullcontext() if live else patch("app.graph.extract", scripted_extract)):
         for customer, attempts in CASES:
             first = attempts[0]
             result = run_persisted(first["answered"], first.get("key", ""), first.get("reply", ""),
@@ -50,6 +56,9 @@ def run_day(schedule, logs):
 
 
 def main():
+    live = "--live" in sys.argv[1:]
+    if live and not os.getenv("GEMINI_API_KEY"):
+        raise RuntimeError("GEMINI_API_KEY is required for make day-live")
     schedule, logs = build_storage()
     if not isinstance(schedule, PostgresStore) or not hasattr(logs, "collection"):
         raise RuntimeError("make day requires the configured PostgreSQL and MongoDB stores")
@@ -62,9 +71,9 @@ def main():
         cur.execute((root / "db/schema.sql").read_text())
         cur.execute((root / "db/seed.sql").read_text())
     schedule.conn.commit()
-    print("Scripted mock extraction; each day has a separate database schema.")
-    run_day(schedule, logs)
-    logs.log_event({"action": "day_completed", "schema": schema})
+    print(("Live Gemini extraction" if live else "Scripted mock extraction") + "; each day has a separate database schema.")
+    run_day(schedule, logs, live=live)
+    logs.log_event({"action": "day_completed", "schema": schema, "mode": "live" if live else "scripted"})
 
 
 if __name__ == "__main__":

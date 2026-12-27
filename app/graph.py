@@ -5,6 +5,8 @@ from .extract import extract
 from .faq import answer
 from .schedule import open_slots, book, release
 
+FOLLOW_UP = "What is the appliance problem, your address landmark, and your preferred visit slot?"
+
 class State(TypedDict, total=False):
     customer: str
     answered: bool
@@ -21,6 +23,7 @@ class State(TypedDict, total=False):
     wrong_keys: int
     no_answers: int
     handoff_queue: list[dict]
+    follow_up: str
 
 def human(reason, message="Our team will call you back."):
     return {"action": "human", "reason": reason, "message": message}
@@ -57,7 +60,9 @@ def call(s):
     return update
 
 def detail(s):
-    return {"details": extract(s.get("reply", ""))}
+    print(f"Agent: {FOLLOW_UP}")
+    print(f"Customer: {s.get('reply', '')}")
+    return {"follow_up": FOLLOW_UP, "details": extract(s.get("reply", ""))}
 
 def decide(s):
     d, b = s["details"], s["bookings"]

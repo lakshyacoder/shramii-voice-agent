@@ -18,7 +18,8 @@ def main():
     for case in logs.get_human_cases():
         print(f"{case['customer']}: {case['reason']}")
     print("One saved document:")
-    doc = logs.collection.find_one({"transcript": {"$type": "string", "$ne": ""},
+    doc = logs.collection.find_one({"customer": {"$in": ["C1", "C2"]},
+                                    "transcript": {"$regex": "Agent:.*Customer:", "$options": "s"},
                                     "extracted": {"$type": "object"}}, {"_id": 0},
                                    sort=[("created_at", -1)])
     pprint(doc if doc else "No saved document with transcript and extracted JSON yet.")

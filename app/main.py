@@ -36,8 +36,10 @@ def run_persisted(answered, key, reply, schedule_store, log_store, customer="C4"
         result.update(handoff_agent.invoke(result))
     result["bookings"] = {(row["technician"], row["slot"]): row["customer"]
                           for row in schedule_store.get_schedule()}
+    transcript = (f"Agent: {result['follow_up']}\nCustomer: {result['reply']}"
+                  if result.get("follow_up") else result["reply"])
     log_store.log_event({"customer": customer, "answered": result["answered"], "key": result["key"],
-                         "transcript": result["reply"], "extracted": result.get("details"),
+                         "transcript": transcript, "extracted": result.get("details"),
                          "attempts": result["call_history"], "handoff_queue": result.get("handoff_queue", []),
                          "action": result["action"], "reason": result["reason"],
                          "message": result["message"]})
