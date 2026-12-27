@@ -22,3 +22,11 @@ flowchart TD
 ```
 
 The human node records a handoff; a resumable LangGraph interrupt is still planned.
+
+`make demo` runs the eight cases independently in memory. `make day` creates a
+separate PostgreSQL schema for a fresh mock day and calls C1–C10, then fills open
+slots from the waiting list. The day uses explicitly scripted mock extraction,
+including Hindi appliance details; it does not claim a live Gemini result. Calls
+and handoffs are saved to MongoDB and call responses to PostgreSQL. `make show`
+displays the latest completed day's schedule and a document with a transcript and
+extracted JSON. Each day schema persists for inspection.

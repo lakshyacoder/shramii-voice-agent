@@ -100,3 +100,11 @@ g.add_edge("detail", "decide")
 g.add_conditional_edges("decide", lambda s: "human" if s.get("action") == "human" else END)
 g.add_edge("human", END)
 agent = g.compile()
+
+# Storage conflicts happen after the main graph; route them through the same
+# real human node rather than calling the node function as an ordinary helper.
+handoff_graph = StateGraph(State)
+handoff_graph.add_node("human", human_node)
+handoff_graph.add_edge(START, "human")
+handoff_graph.add_edge("human", END)
+handoff_agent = handoff_graph.compile()

@@ -12,6 +12,8 @@ Last tool: Codex (Task 1)
 - Real run saves call responses and schedule in PostgreSQL and call documents in MongoDB; reschedules and waiting-list fills use the unique booking index.
 - FAQ covers mock prices and common questions; `make db`, `make demo` and `make show` use separate local ports 55432 and 57017.
 - Graph retries simulated attempts (two wrong-key re-prompts, one no-answer retry) and routes escalations through a human node with a saved handoff queue.
+- `make demo` keeps its eight cases isolated; `make day` uses a fresh database schema and scripted mock extraction for C1–C10, and `make show` selects a document containing extracted details.
+- Verified `make day` against local PostgreSQL and MongoDB: Hindi confirmation, reschedule, cancellation, all three human cases, 12 final visits and W4 still waiting; `make show` displayed a saved extracted document.
 
 ## Next (in order)
 - [x] 2. RAG over data/faq.md
@@ -25,7 +27,7 @@ Last tool: Codex (Task 1)
 - Hindi handling is only a few keywords
 - Offline extraction and model failures have zero confidence, so confirm/reschedule requests need human review.
 - Waiting-list customers are booked without a confirmation call
-- Demo uses persistent mock database state; repeat runs do not reset the schedule.
+- Each `make day` creates a persistent PostgreSQL schema; runs do not overwrite previous days.
 - FAQ question detection and retrieval are heuristic; customer questions are sent to a human after answering.
 - PostgreSQL and MongoDB writes are separate; an outage between them can leave a partial record.
 - Verified `make demo` and `make show` with real local containers and offline extraction; the initial run saved 9 call records and 12 active visits.

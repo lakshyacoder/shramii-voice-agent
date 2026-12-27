@@ -6,6 +6,11 @@ from .storage import build_storage
 
 def main():
     schedule, logs = build_storage()
+    day = logs.collection.find_one({"action": "day_completed"}, sort=[("created_at", -1)])
+    if day:
+        from psycopg import sql
+        with schedule.conn.cursor() as cur:
+            cur.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(day["schema"])))
     print("Schedule by technician:")
     for row in schedule.get_schedule():
         print(f"{row['technician']}: {row['slot']} {row['customer']}")
@@ -13,7 +18,10 @@ def main():
     for case in logs.get_human_cases():
         print(f"{case['customer']}: {case['reason']}")
     print("One saved document:")
-    pprint(logs.collection.find_one({}, {"_id": 0}))
+    doc = logs.collection.find_one({"transcript": {"$type": "string", "$ne": ""},
+                                    "extracted": {"$type": "object"}}, {"_id": 0},
+                                   sort=[("created_at", -1)])
+    pprint(doc if doc else "No saved document with transcript and extracted JSON yet.")
 
 
 if __name__ == "__main__":

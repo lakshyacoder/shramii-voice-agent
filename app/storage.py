@@ -165,6 +165,9 @@ class InMemoryStore:
                     filled.append(f"{customer} -> {technician} {slot}")
         return filled
 
+    def get_waitlist(self) -> list[str]:
+        return list(self.waitlist)
+
     def save_call_response(
         self,
         visit_id: int | None,
@@ -287,6 +290,11 @@ class PostgresStore:
                     if getattr(error, "sqlstate", None) != "23505":
                         raise
         return filled
+
+    def get_waitlist(self) -> list[str]:
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT c.name FROM waiting_list w JOIN customers c ON c.id = w.customer_id ORDER BY w.added_at, w.id")
+            return [row[0] for row in cur.fetchall()]
 
 
 class MongoLogStore:

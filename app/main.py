@@ -1,4 +1,4 @@
-from .graph import agent, human_node
+from .graph import agent, handoff_agent
 from .schedule import mock_bookings
 from .storage import build_storage
 
@@ -33,7 +33,7 @@ def run_persisted(answered, key, reply, schedule_store, log_store, customer="C4"
             result.update(action="human", reason="Requested slot unavailable; original booking kept",
                           message="Our team will call you back.")
     if result["action"] == "human" and not result.get("handoff_queue"):
-        result.update(human_node(result))
+        result.update(handoff_agent.invoke(result))
     result["bookings"] = {(row["technician"], row["slot"]): row["customer"]
                           for row in schedule_store.get_schedule()}
     log_store.log_event({"customer": customer, "answered": result["answered"], "key": result["key"],
@@ -44,12 +44,10 @@ def run_persisted(answered, key, reply, schedule_store, log_store, customer="C4"
     return result
 
 if __name__ == "__main__":
-    schedule_store, log_store = build_storage()
+    from unittest.mock import patch
+    from .extract import _rule_flags
+    print("Eight independent mock cases (scripted extraction confidence).")
     for name, *args in CASES:
-        r = run_persisted(*args, schedule_store, log_store)
+        with patch("app.graph.extract", lambda text: {**_rule_flags(text), "confidence": 1.0}):
+            r = run(*args)
         print(f"{name}: {r['action']} | {r['reason']} | {r['message']}")
-    run_persisted(True, "2", "", schedule_store, log_store)
-    for assignment in schedule_store.fill_waitlist():
-        log_store.log_event({"action": "waitlist_booked", "reason": "Next on waiting list",
-                             "assignment": assignment})
-        print(assignment)
