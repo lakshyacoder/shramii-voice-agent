@@ -42,7 +42,7 @@ Create `.env` (never committed):
 | 4 | "After lunch, maybe" | Offers open slots; human |
 | 5 | Asks for a full slot | Lists open slots, keeps old booking; human |
 | 6 | Burning smell | Safety advice; urgent handoff |
-| 7 | "How much will it cost?" | Gives FAQ prices, says final cost is unknown; human |
+| 7 | "How much will it cost?" | Says final cost is known only after inspection; a team member follows up |
 | 8 | "Do not call me again" | Sets `do_not_call`, never dials again; human confirms |
 
 `make demo` runs one attempt per case; the retry loops are shown by C4 and C5 in `make day`.

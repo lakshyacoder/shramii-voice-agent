@@ -79,7 +79,7 @@ def decide(s):
     if d["not_home"]:
         return human("Reply contradicts keypress; slot kept")
     if d["asks_cost"]:
-        return human("Repair cost not in FAQ", answer(s["reply"]))
+        return human("Repair cost not in FAQ", answer(s["reply"]).removesuffix(" A team member will follow up.") + " A team member will follow up.")
     if d["vague_time"]:
         return human("Preferred time unclear", "Please choose one of: " + ", ".join(open_slots(b)))
     if is_question(s["reply"]):
