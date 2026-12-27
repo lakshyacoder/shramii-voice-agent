@@ -39,7 +39,8 @@ Return only the schema values. Do not decide whether to book, cancel, reschedule
 or route the customer. Use null when problem, landmark, or slot is absent. The
 application, not you, makes every safety and scheduling decision. Map clear time
 phrases to the available slots, for example "2 se 4" means "14-16". For an
-ambiguous preferred time, return null for slot and true for vague_time."""
+ambiguous preferred time, return null for slot and true for vague_time.
+Confidence means how clearly you understood the reply, not how many fields are filled."""
 
 
 def _rule_flags(text: str) -> dict[str, bool | str | float | None]:
