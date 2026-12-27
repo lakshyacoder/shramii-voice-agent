@@ -1,4 +1,5 @@
 """Extract visit details with Gemini, with a safe offline rule fallback."""
+import logging
 import os
 import re
 from typing import Literal
@@ -13,6 +14,7 @@ except ImportError:  # Allows the offline test suite to run before dependencies 
 
 
 load_dotenv()
+logger = logging.getLogger(__name__)
 
 
 class Extraction(BaseModel):
@@ -50,7 +52,7 @@ def _rule_flags(text: str) -> dict[str, bool | str | float | None]:
         "slot": slot.group(1) if slot else None,
         "language": "hi" if re.search(r"\b(ghar|nahi|kitna|jalne)\b|[\u0900-\u097f]", lowered) else ("en" if lowered.strip() else "unknown"),
         "confidence": 0.0,
-        "urgent": bool(re.search(r"burning|smoke|spark|shock|gas leak|\bjalne\b|जलने|\bcurrent\s+lag\s+raha\b", lowered)),
+        "urgent": bool(re.search(r"burning|smoke|spark|shock|gas leak|\bjalne\b|जलने|\bjal\s+(?:raha|gaya)\b|\bdhuan\b|धुआं|\bcurrent\s+lag\s+raha\b", lowered)),
         "do_not_call": bool(re.search(r"(do not|don't) call|call mat", lowered)),
         "not_home": bool(re.search(r"not be home|won't be home|ghar (par )?nahi", lowered)),
         "asks_cost": bool(re.search(r"how much|cost|price|kitna", lowered)),
@@ -62,7 +64,7 @@ def _extract_with_gemini(text: str, api_key: str) -> Extraction:
     """Call Gemini only after a key is present, keeping imports optional for tests."""
     from langchain_google_genai import ChatGoogleGenerativeAI
 
-    model = ChatGoogleGenerativeAI(model="gemini-2.5-flash", google_api_key=api_key)
+    model = ChatGoogleGenerativeAI(model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"), google_api_key=api_key)
     structured_model = model.with_structured_output(Extraction, method="json_schema")
     return structured_model.invoke([
         ("system", EXTRACTION_PROMPT),
@@ -79,12 +81,13 @@ def extract(text: str) -> dict:
 
     try:
         details = _extract_with_gemini(text, api_key).model_dump()
-    except Exception:
+    except Exception as error:
+        logger.warning("Gemini extraction failed (%s); using rules", type(error).__name__)
         return fallback
 
-    # Safety and consent checks are deterministic, even when Gemini is available.
-    details["urgent"] = fallback["urgent"]
-    details["do_not_call"] = fallback["do_not_call"]
+    # Either source can raise a safety or consent flag.
+    details["urgent"] = fallback["urgent"] or details["urgent"]
+    details["do_not_call"] = fallback["do_not_call"] or details["do_not_call"]
     if details["vague_time"]:
         details["slot"] = None
     return details

@@ -45,6 +45,7 @@ def test_rule_checks_override_gemini_safety_flags(monkeypatch):
 @pytest.mark.parametrize("reply,urgent", [
     ("jaldi aana", False), ("jalne ki badbu", True),
     ("जलने की बदबू", True), ("current lag raha hai", True),
+    ("jal raha hai", True), ("jal gaya", True), ("dhuan", True), ("धुआं", True),
 ])
 def test_urgency_words(monkeypatch, reply, urgent):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
@@ -67,3 +68,44 @@ def test_ambiguous_model_time_is_not_bookable(monkeypatch):
                         not_home=False, asks_cost=False, vague_time=True)
     monkeypatch.setattr("app.extract._extract_with_gemini", lambda *_: result)
     assert extract("maybe afternoon")["slot"] is None
+
+def test_model_can_raise_safety_and_consent_flags(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    result = Extraction(problem=None, landmark=None, slot=None, language="en",
+                        confidence=0.8, urgent=True, do_not_call=True,
+                        not_home=False, asks_cost=False, vague_time=False)
+    monkeypatch.setattr("app.extract._extract_with_gemini", lambda *_: result)
+    details = extract("Something unusual")
+    assert details["urgent"] is True
+    assert details["do_not_call"] is True
+
+def test_model_failure_logs_type_without_secret(monkeypatch, caplog):
+    monkeypatch.setenv("GEMINI_API_KEY", "secret-test-key")
+    def fail(*args):
+        raise ValueError("secret-test-key")
+    monkeypatch.setattr("app.extract._extract_with_gemini", fail)
+    assert extract("smoke")["urgent"] is True
+    assert "ValueError" in caplog.text
+    assert "secret-test-key" not in caplog.text
+
+@pytest.mark.parametrize("configured,expected", [(None, "gemini-3.5-flash-lite"), ("custom-model", "custom-model")])
+def test_model_configuration(monkeypatch, configured, expected):
+    import sys
+    from types import SimpleNamespace
+    from app.extract import _extract_with_gemini
+
+    captured = {}
+    class FakeModel:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+        def with_structured_output(self, *args, **kwargs):
+            return self
+        def invoke(self, messages):
+            return None
+    monkeypatch.setitem(sys.modules, "langchain_google_genai", SimpleNamespace(ChatGoogleGenerativeAI=FakeModel))
+    if configured is None:
+        monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    else:
+        monkeypatch.setenv("GEMINI_MODEL", configured)
+    _extract_with_gemini("hello", "test-key")
+    assert captured["model"] == expected

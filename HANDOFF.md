@@ -5,8 +5,9 @@ Last tool: Codex (Task 1)
 - LangGraph flow, Gemini structured-output extractor with safe rule fallback, in-memory schedule
 - Postgres schema, mock data, 8 test cases
 - Task 1: `app/extract.py` loads `GEMINI_API_KEY` from `.env`, uses a Pydantic schema
-  with Gemini when available, and keeps urgent/do-not-call checks deterministic
+  with Gemini when available; rule or model flags can trigger urgent/do-not-call handling
 - Restricted extracted slots and language codes; refined Hindi urgency matching and added tests.
+- Added more Hindi urgency phrases, safe failure logging, configurable Gemini model, and offline test setup.
 
 ## Next (in order)
 - [ ] 2. RAG over data/faq.md (replace keyword stub in app/faq.py)
