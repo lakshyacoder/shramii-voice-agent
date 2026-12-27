@@ -59,6 +59,12 @@ def call(s):
     update["action"] = ""
     return update
 
+QUESTION_START = r"\s*(?:what|when|where|why|how|can|could|do you|does|is|are|kya|kab|kaise)\b"
+
+def is_question(text):
+    """A question mark, or a question word at the start (not anywhere in the sentence)."""
+    return "?" in text or bool(re.match(QUESTION_START, text, re.I))
+
 def detail(s):
     print(f"Agent: {FOLLOW_UP}")
     print(f"Customer: {s.get('reply', '')}")
@@ -76,7 +82,7 @@ def decide(s):
         return human("Repair cost not in FAQ", answer(s["reply"]))
     if d["vague_time"]:
         return human("Preferred time unclear", "Please choose one of: " + ", ".join(open_slots(b)))
-    if re.search(r"\?|\b(?:what|when|where|why|how|can|could|do|does|is|are|kya|kab|kaise)\b", s["reply"], re.I):
+    if is_question(s["reply"]):
         response = answer(s["reply"])
         if "a team member will follow up" in response.lower():
             return human("Question not answered in FAQ", response)

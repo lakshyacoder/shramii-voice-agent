@@ -8,7 +8,9 @@ expected by ``app/graph.py``.
 
 from __future__ import annotations
 
+import logging
 import math
+import os
 import re
 from collections import Counter
 from pathlib import Path
@@ -202,13 +204,40 @@ def retrieve(
     return [(doc.page_content, float(doc.metadata.get("score", 0.0))) for doc in hits]
 
 
+NOT_FOUND = "I don't have that exact detail in the FAQ; a team member will follow up."
+
+GROUNDED_PROMPT = (
+    "Answer the customer's question using only the FAQ below, in one or two sentences, "
+    "in the customer's language. Never estimate a final repair cost. "
+    "If the FAQ does not answer the question, reply with exactly NOT_FOUND."
+)
+
+
+def _generate(question: str, context: str, api_key: str) -> str:
+    """RAG generation step: the model sees only the retrieved FAQ lines."""
+    from langchain_google_genai import ChatGoogleGenerativeAI
+
+    model = ChatGoogleGenerativeAI(model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
+                                   google_api_key=api_key, timeout=20, max_retries=1)
+    reply = model.invoke([("system", GROUNDED_PROMPT + "\n\nFAQ:\n" + context), ("human", question)])
+    return str(reply.text).strip()
+
+
 def answer(question: str) -> str:
     """Answer a customer question strictly from ``data/faq.md`` via LangChain.
 
     Always preserves the safety rule that the exact repair cost is only known
     after inspection, and hands off to a human when nothing in the FAQ matches.
     """
-    hits = get_retriever(k=2).invoke(question)
+    api_key = os.getenv("GEMINI_API_KEY")
+    hits = get_retriever(k=4 if api_key else 2).invoke(question)
+    if api_key and hits:
+        try:
+            text = _generate(question, "\n".join(doc.page_content for doc in hits), api_key)
+            return NOT_FOUND if not text or "NOT_FOUND" in text else text
+        except Exception as error:
+            logging.getLogger(__name__).warning("FAQ generation failed (%s)", type(error).__name__)
+            return NOT_FOUND
     if not hits:
         return (
             "I don't have that exact detail in the FAQ; "

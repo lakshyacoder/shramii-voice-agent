@@ -77,6 +77,7 @@ class InMemoryStore:
         self.call_responses: list[dict[str, Any]] = []
         self.waitlist: list[str] = list(WAITLIST) if seed else []
         self.call_logs: list[dict[str, Any]] = []
+        self.do_not_call: set[str] = set()
         if seed:
             for (tech, slot), customer in mock_bookings().items():
                 self.book_visit(customer=customer, technician=tech, slot=slot)
@@ -167,6 +168,12 @@ class InMemoryStore:
 
     def get_waitlist(self) -> list[str]:
         return list(self.waitlist)
+
+    def is_do_not_call(self, customer: str) -> bool:
+        return customer in self.do_not_call
+
+    def set_do_not_call(self, customer: str) -> None:
+        self.do_not_call.add(customer)
 
     def save_call_response(
         self,
@@ -295,6 +302,18 @@ class PostgresStore:
         with self.conn.cursor() as cur:
             cur.execute("SELECT c.name FROM waiting_list w JOIN customers c ON c.id = w.customer_id ORDER BY w.added_at, w.id")
             return [row[0] for row in cur.fetchall()]
+
+
+    def is_do_not_call(self, customer: str) -> bool:
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT do_not_call FROM customers WHERE name = %s", (customer,))
+            row = cur.fetchone()
+        return bool(row and row[0])
+
+    def set_do_not_call(self, customer: str) -> None:
+        with self.conn.cursor() as cur:
+            cur.execute("UPDATE customers SET do_not_call = TRUE WHERE name = %s", (customer,))
+        self.conn.commit()
 
 
 class MongoLogStore:

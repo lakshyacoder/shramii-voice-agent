@@ -17,10 +17,18 @@ def run(answered, key, reply, bookings=None, customer="C4", attempts=None):
 
 def run_persisted(answered, key, reply, schedule_store, log_store, customer="C4", attempts=None):
     """Record the call, ask the graph for a decision, then apply it in storage."""
+    if schedule_store.is_do_not_call(customer):
+        result = {"customer": customer, "action": "human", "message": "",
+                  "reason": "Do-not-call flag set; not dialled, confirm manually"}
+        result.update(handoff_agent.invoke(result))
+        log_store.log_event(dict(result))
+        return result
     visit_id = schedule_store.visit_id(customer)
     rows = schedule_store.get_schedule()
     bookings = {(row["technician"], row["slot"]): row["customer"] for row in rows}
     result = run(answered, key, reply, bookings=dict(bookings), customer=customer, attempts=attempts)
+    if result.get("details", {}).get("do_not_call"):
+        schedule_store.set_do_not_call(customer)
     for attempt in result["call_history"]:
         schedule_store.save_call_response(visit_id, attempt["answered"], attempt.get("key", ""))
     if result["action"] == "cancelled":
@@ -46,10 +54,14 @@ def run_persisted(answered, key, reply, schedule_store, log_store, customer="C4"
     return result
 
 if __name__ == "__main__":
+    import sys
+    from contextlib import nullcontext
     from unittest.mock import patch
     from .extract import _rule_flags
-    print("Eight independent mock cases (scripted extraction confidence).")
+    live = "--live" in sys.argv[1:]
+    print("Eight independent mock cases: " + ("live Gemini." if live else "scripted extraction."))
+    scripted = lambda text: {**_rule_flags(text), "confidence": 1.0}
     for name, *args in CASES:
-        with patch("app.graph.extract", lambda text: {**_rule_flags(text), "confidence": 1.0}):
+        with (nullcontext() if live else patch("app.graph.extract", scripted)):
             r = run(*args)
         print(f"{name}: {r['action']} | {r['reason']} | {r['message']}")
