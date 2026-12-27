@@ -64,7 +64,7 @@ def _extract_with_gemini(text: str, api_key: str) -> Extraction:
     """Call Gemini only after a key is present, keeping imports optional for tests."""
     from langchain_google_genai import ChatGoogleGenerativeAI
 
-    model = ChatGoogleGenerativeAI(model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"), google_api_key=api_key)
+    model = ChatGoogleGenerativeAI(model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"), google_api_key=api_key, timeout=20, max_retries=1)
     structured_model = model.with_structured_output(Extraction, method="json_schema")
     return structured_model.invoke([
         ("system", EXTRACTION_PROMPT),
