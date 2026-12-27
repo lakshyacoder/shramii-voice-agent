@@ -1,0 +1,3 @@
+- Visit/inspection charge: Rs 299.
+- Visits run 9 AM to 6 PM.
+- Final repair cost is told only after inspection.
