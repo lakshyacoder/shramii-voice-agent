@@ -1,4 +1,5 @@
 from typing import TypedDict
+import re
 from langgraph.graph import StateGraph, START, END
 from .extract import extract
 from .faq import answer
@@ -44,6 +45,11 @@ def decide(s):
         return human("Repair cost not in FAQ", answer(s["reply"]))
     if d["vague_time"]:
         return human("Preferred time unclear", "Please choose one of: " + ", ".join(open_slots(b)))
+    if re.search(r"\?|\b(?:what|when|where|why|how|can|could|do|does|is|are|kya|kab|kaise)\b", s["reply"], re.I):
+        response = answer(s["reply"])
+        if "a team member will follow up" in response.lower():
+            return human("Question not answered in FAQ", response)
+        return human("Customer question answered; visit needs confirmation", response)
     if d["confidence"] < 0.6:
         return human("Extraction confidence below 0.6; manual review needed")
     if s["key"] == "3":

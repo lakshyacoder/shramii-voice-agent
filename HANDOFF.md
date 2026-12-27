@@ -2,17 +2,19 @@
 Last tool: Codex (Task 1)
 
 ## Done
-- LangGraph flow, Gemini structured-output extractor with safe rule fallback, in-memory schedule
+- LangGraph flow, Gemini structured-output extractor with safe rule fallback, PostgreSQL schedule and MongoDB logs
 - Postgres schema, mock data, 8 test cases
 - Task 1: `app/extract.py` loads `GEMINI_API_KEY` from `.env`, uses a Pydantic schema
   with Gemini when available; rule or model flags can trigger urgent/do-not-call handling
 - Restricted extracted slots and language codes; refined Hindi urgency matching and added tests.
 - Added more Hindi urgency phrases, safe failure logging, configurable Gemini model, and offline test setup.
 - Confirm and reschedule requests with extraction confidence below 0.6 go to a human after flag checks; tests disable tracing.
+- Real run saves call responses and schedule in PostgreSQL and call documents in MongoDB; reschedules and waiting-list fills use the unique booking index.
+- FAQ covers mock prices and common questions; `make db`, `make demo` and `make show` use separate local ports 55432 and 57017.
 
 ## Next (in order)
-- [ ] 2. RAG over data/faq.md (replace keyword stub in app/faq.py)
-- [ ] 3. Postgres + MongoDB storage (docker compose), schedule SQL and Mongo human-case query
+- [x] 2. RAG over data/faq.md
+- [x] 3. Postgres + MongoDB storage (docker compose), schedule SQL and Mongo human-case query
 - [ ] 4. LangSmith tracing: one success, one real failure
 - [ ] 5. Re-prompt / retry loops and LangGraph interrupt for human handoff
 - [ ] 6. README, diagrams, integration page, 10 JSONL samples, video
@@ -22,5 +24,9 @@ Last tool: Codex (Task 1)
 - Hindi handling is only a few keywords
 - Offline extraction and model failures have zero confidence, so confirm/reschedule requests need human review.
 - Waiting-list customers are booked without a confirmation call
+- Demo uses persistent mock database state; repeat runs do not reset the schedule.
+- FAQ question detection and retrieval are heuristic; customer questions are sent to a human after answering.
+- PostgreSQL and MongoDB writes are separate; an outage between them can leave a partial record.
+- Verified `make demo` and `make show` with real local containers and offline extraction; the initial run saved 9 call records and 12 active visits.
 - Gemini extraction needs `make setup` after pulling to install `langchain-google-genai`
   and `python-dotenv`; no API key is needed for tests

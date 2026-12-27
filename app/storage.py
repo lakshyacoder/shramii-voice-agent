@@ -137,6 +137,34 @@ class InMemoryStore:
                 cancelled += 1
         return cancelled
 
+    def visit_id(self, customer: str) -> int | None:
+        return next((row["id"] for row in self.get_schedule() if row["customer"] == customer), None)
+
+    def reschedule_visit(self, customer: str, slot: str) -> bool:
+        rows = self.get_schedule()
+        old = next((r for r in rows if r["customer"] == customer), None)
+        if not old:
+            return False
+        occupied = {(r["technician"], r["slot"]) for r in rows if r["customer"] != customer}
+        technician = next((t for t in TECHS if (t, slot) not in occupied), None)
+        if technician is None:
+            return False
+        row = next(r for r in self.visits if r["id"] == old["id"])
+        row.update(technician=technician, slot=slot)
+        return True
+
+    def fill_waitlist(self) -> list[str]:
+        filled = []
+        for slot in SLOTS:
+            for technician in TECHS:
+                if not self.waitlist:
+                    return filled
+                if not self._active_booking(technician, slot, self.visit_date):
+                    customer = self.waitlist.pop(0)
+                    self.book_visit(customer, technician, slot)
+                    filled.append(f"{customer} -> {technician} {slot}")
+        return filled
+
     def save_call_response(
         self,
         visit_id: int | None,
@@ -216,6 +244,50 @@ class PostgresStore:
             cur.execute(INSERT_CALL_RESPONSE_SQL, (visit_id, bool(answered), key_pressed))
         self.conn.commit()
 
+    def visit_id(self, customer: str) -> int | None:
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT v.id FROM visits v JOIN customers c ON c.id = v.customer_id WHERE c.name = %s AND v.visit_date = %s AND v.status <> 'cancelled' ORDER BY v.id DESC LIMIT 1", (customer, tomorrow_iso()))
+            row = cur.fetchone()
+        return row[0] if row else None
+
+    def reschedule_visit(self, customer: str, slot: str) -> bool:
+        # Each attempt is atomic: a unique-index conflict rolls back the update,
+        # leaving the customer's original booking in place.
+        for technician in TECHS:
+            try:
+                with self.conn.cursor() as cur:
+                    cur.execute("UPDATE visits SET slot = %s, technician_id = (SELECT id FROM technicians WHERE name = %s) WHERE id = (SELECT v.id FROM visits v JOIN customers c ON c.id = v.customer_id WHERE c.name = %s AND v.visit_date = %s AND v.status <> 'cancelled' ORDER BY v.id DESC LIMIT 1)", (slot, technician, customer, tomorrow_iso()))
+                    changed = cur.rowcount
+                self.conn.commit()
+                return bool(changed)
+            except Exception as error:
+                self.conn.rollback()
+                if getattr(error, "sqlstate", None) != "23505":
+                    raise
+        return False
+
+    def fill_waitlist(self) -> list[str]:
+        filled = []
+        for slot in SLOTS:
+            for technician in TECHS:
+                try:
+                    with self.conn.cursor() as cur:
+                        cur.execute("SELECT w.id, c.name FROM waiting_list w JOIN customers c ON c.id = w.customer_id ORDER BY w.added_at, w.id LIMIT 1 FOR UPDATE OF w SKIP LOCKED")
+                        row = cur.fetchone()
+                        if not row:
+                            self.conn.commit()
+                            return filled
+                        wait_id, customer = row
+                        cur.execute(BOOK_VISIT_SQL, (customer, tomorrow_iso(), slot, technician))
+                        cur.execute("DELETE FROM waiting_list WHERE id = %s", (wait_id,))
+                    self.conn.commit()
+                    filled.append(f"{customer} -> {technician} {slot}")
+                except Exception as error:
+                    self.conn.rollback()
+                    if getattr(error, "sqlstate", None) != "23505":
+                        raise
+        return filled
+
 
 class MongoLogStore:
     """Thin PyMongo collection adapter for call transcripts and human cases."""
@@ -262,14 +334,15 @@ def build_storage(
                 conn = psycopg2.connect(pg_url)
             schedule_store = PostgresStore(conn)
         except Exception:
-            schedule_store = fallback
+            raise RuntimeError("Could not connect to configured PostgreSQL") from None
 
     if mg_url:
         try:
             from pymongo import MongoClient  # type: ignore[import-not-found]
             client = MongoClient(mg_url, serverSelectionTimeoutMS=2000)
+            client.admin.command("ping")
             log_store = MongoLogStore(client[mg_db]["call_logs"])
         except Exception:
-            log_store = fallback
+            raise RuntimeError("Could not connect to configured MongoDB") from None
 
     return schedule_store, log_store

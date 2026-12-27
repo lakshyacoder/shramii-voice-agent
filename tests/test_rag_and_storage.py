@@ -182,3 +182,51 @@ def test_build_storage_falls_back_offline():
     schedule_store, log_store = build_storage(postgres_url="", mongo_url="")
     assert isinstance(schedule_store, InMemoryStore)
     assert isinstance(log_store, InMemoryStore)
+
+def test_persisted_call_and_waitlist(monkeypatch):
+    from app.main import run_persisted
+    from app.extract import extract
+    store = InMemoryStore()
+    monkeypatch.setattr("app.graph.extract", lambda text: {**extract(text), "confidence": 0.9})
+    result = run_persisted(True, "3", "16-18", store, store)
+    assert result["action"] == "rescheduled"
+    assert any(row["customer"] == "C4" and row["slot"] == "16-18" for row in store.get_schedule())
+    assert len(store.call_responses) == 1
+    assert store.call_logs[0]["transcript"] == "16-18"
+    assert store.call_logs[0]["extracted"]["slot"] == "16-18"
+    assert store.call_logs[0]["action"] == "rescheduled"
+    run_persisted(True, "2", "", store, store)
+    assert len(store.call_responses) == 2
+    assert store.fill_waitlist()
+    rows = store.get_schedule()
+    assert len({(row["technician"], row["slot"]) for row in rows}) == len(rows)
+
+def test_persisted_booking_conflict_keeps_original(monkeypatch):
+    from app.main import run_persisted
+    from app.extract import extract
+    store = InMemoryStore()
+    original = store.get_schedule()
+    monkeypatch.setattr("app.graph.extract", lambda text: {**extract(text), "confidence": 0.9})
+    monkeypatch.setattr(store, "reschedule_visit", lambda *args: False)
+    result = run_persisted(True, "3", "16-18", store, store)
+    assert result["action"] == "human"
+    assert store.get_schedule() == original
+    assert store.call_logs[-1]["action"] == "human"
+
+def test_cancel_without_active_visit_requires_review():
+    from app.main import run_persisted
+    store = InMemoryStore()
+    result = run_persisted(True, "2", "", store, store, customer="missing")
+    assert result["action"] == "human"
+    assert "No active visit" in result["reason"]
+    assert len(store.call_responses) == 1
+
+@pytest.mark.parametrize("question,expected", [("What are your visit timings?", "9 AM"),
+                                               ("Do you deliver pizza on Mars?", "follow up")])
+def test_customer_questions_use_faq(monkeypatch, question, expected):
+    from app.main import run
+    from app.extract import extract
+    monkeypatch.setattr("app.graph.extract", lambda text: {**extract(text), "confidence": 0.9})
+    result = run(True, "1", question)
+    assert result["action"] == "human"
+    assert expected.lower() in result["message"].lower()

@@ -1,13 +1,12 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: shramii-postgres
     environment:
       POSTGRES_DB: shramii
       POSTGRES_USER: shramii
       POSTGRES_PASSWORD: shramii_dev_password
     ports:
-      - "5432:5432"
+      - "55432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
@@ -20,11 +19,10 @@ services:
 
   mongo:
     image: mongo:7
-    container_name: shramii-mongo
     environment:
       MONGO_INITDB_DATABASE: shramii
     ports:
-      - "27017:27017"
+      - "57017:27017"
     volumes:
       - mongo_data:/data/db
     healthcheck:
