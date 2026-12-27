@@ -1,6 +1,7 @@
 """Extract visit details with Gemini, with a safe offline rule fallback."""
 import os
 import re
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -21,8 +22,8 @@ class Extraction(BaseModel):
 
     problem: str | None = Field(description="Repair problem the customer describes, or null.")
     landmark: str | None = Field(description="Address landmark the customer gives, or null.")
-    slot: str | None = Field(description="Preferred time slot exactly as said, or null.")
-    language: str = Field(description="Primary reply language: English, Hindi, mixed, or unknown.")
+    slot: Literal["09-11", "11-13", "14-16", "16-18"] | None = Field(description="Normalized preferred slot, or null.")
+    language: Literal["en", "hi", "mixed", "unknown"] = Field(description="Primary reply language.")
     confidence: float = Field(ge=0, le=1, description="Confidence in the extracted details, from 0 to 1.")
     urgent: bool = Field(description="Whether the reply mentions an immediate safety risk.")
     do_not_call: bool = Field(description="Whether the customer asks not to be called.")
@@ -34,7 +35,9 @@ class Extraction(BaseModel):
 EXTRACTION_PROMPT = """Extract repair-visit details from the customer reply.
 Return only the schema values. Do not decide whether to book, cancel, reschedule,
 or route the customer. Use null when problem, landmark, or slot is absent. The
-application, not you, makes every safety and scheduling decision."""
+application, not you, makes every safety and scheduling decision. Map clear time
+phrases to the available slots, for example "2 se 4" means "14-16". For an
+ambiguous preferred time, return null for slot and true for vague_time."""
 
 
 def _rule_flags(text: str) -> dict[str, bool | str | float | None]:
@@ -45,9 +48,9 @@ def _rule_flags(text: str) -> dict[str, bool | str | float | None]:
         "problem": None,
         "landmark": None,
         "slot": slot.group(1) if slot else None,
-        "language": "Hindi" if re.search(r"\b(ghar|nahi|kitna|jal)\b", lowered) else "English",
+        "language": "hi" if re.search(r"\b(ghar|nahi|kitna|jalne)\b|[\u0900-\u097f]", lowered) else ("en" if lowered.strip() else "unknown"),
         "confidence": 0.0,
-        "urgent": bool(re.search(r"burning|smoke|spark|shock|gas leak|jal", lowered)),
+        "urgent": bool(re.search(r"burning|smoke|spark|shock|gas leak|\bjalne\b|जलने|\bcurrent\s+lag\s+raha\b", lowered)),
         "do_not_call": bool(re.search(r"(do not|don't) call|call mat", lowered)),
         "not_home": bool(re.search(r"not be home|won't be home|ghar (par )?nahi", lowered)),
         "asks_cost": bool(re.search(r"how much|cost|price|kitna", lowered)),
@@ -82,4 +85,6 @@ def extract(text: str) -> dict:
     # Safety and consent checks are deterministic, even when Gemini is available.
     details["urgent"] = fallback["urgent"]
     details["do_not_call"] = fallback["do_not_call"]
+    if details["vague_time"]:
+        details["slot"] = None
     return details

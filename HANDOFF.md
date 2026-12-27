@@ -6,6 +6,7 @@ Last tool: Codex (Task 1)
 - Postgres schema, mock data, 8 test cases
 - Task 1: `app/extract.py` loads `GEMINI_API_KEY` from `.env`, uses a Pydantic schema
   with Gemini when available, and keeps urgent/do-not-call checks deterministic
+- Restricted extracted slots and language codes; refined Hindi urgency matching and added tests.
 
 ## Next (in order)
 - [ ] 2. RAG over data/faq.md (replace keyword stub in app/faq.py)
